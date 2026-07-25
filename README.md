@@ -1,13 +1,16 @@
 <div align="center">
 
-# Hybrid RAG Internal Docs
+# 🔎 Hybrid RAG for Internal Documentation
 
-### Production-style retrieval with hybrid search and verified citations
+### Dense Retrieval, BM25, Reranking, Citations, and Confidence-Aware Answers
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-Service-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![RAG](https://img.shields.io/badge/Retrieval-Hybrid-6C63FF?style=for-the-badge)](https://en.wikipedia.org/wiki/Retrieval-augmented_generation)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
-[![License](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](LICENSE)
+[![License](https://img.shields.io/badge/License-MIT-F7DF1E?style=for-the-badge)](LICENSE)
+
+**A retrieval system that combines lexical and semantic search to produce grounded answers with source-level citations.**
 
 </div>
 
@@ -15,83 +18,118 @@
 
 ## Overview
 
-Indexes internal documentation, combines hashed dense retrieval with BM25 using Reciprocal Rank Fusion, reranks evidence, and returns grounded answers with source references and confidence scores.
+This project implements a hybrid Retrieval-Augmented Generation pipeline for internal documentation.
 
-## Core capabilities
+Documents are parsed, chunked, indexed, and retrieved through both dense semantic search and BM25 keyword search. Results are merged using Reciprocal Rank Fusion, reranked, and used to construct an answer with inline citations.
 
-| Capability | Implementation |
-|---|---|
-| Multi-format ingestion | Text and Markdown are native; other loaders can be added through the same interface. |
-| Three chunking strategies | Fixed, structure-aware recursive, and semantic boundary chunking. |
-| Hybrid retrieval | Dense similarity, BM25, RRF fusion, and lexical reranking. |
-| Grounded answers | Inline citations, support checks, low-confidence refusal. |
-| Evaluation | Seed corpus and repeatable Q&A evaluation script. |
-| Interfaces | FastAPI, CLI, Streamlit, Docker, and CI. |
+The system estimates retrieval and citation confidence and refuses to answer when the available evidence is insufficient.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-D[Documents] --> C[Chunking]
-C --> V[Dense index]
-C --> B[BM25 index]
-Q[Question] --> V
-Q --> B
-V --> F[RRF fusion]
-B --> F
-F --> R[Reranker]
-R --> G[Grounded answer]
-G --> X[Citation verification]
+    D[Documents] --> P[Parser]
+    P --> C[Chunking Pipeline]
+    C --> V[Dense Vector Index]
+    C --> B[BM25 Index]
+
+    Q[User Question] --> DS[Dense Search]
+    Q --> KS[Keyword Search]
+
+    V --> DS
+    B --> KS
+
+    DS --> RRF[Reciprocal Rank Fusion]
+    KS --> RRF
+    RRF --> RR[Reranker]
+    RR --> G[Grounded Answer Generator]
+    G --> CV[Citation Validation]
+    CV --> CF[Confidence Gate]
+    CF -->|Supported| A[Answer with Citations]
+    CF -->|Insufficient Evidence| X[Refusal]
 ```
 
-## Quick start on Windows
+## Core Capabilities
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -e ".[dev,dashboard]"
-Copy-Item .env.example .env
-pytest -q
-hybrid-rag seed
-hybrid-rag serve
-```
+| Capability | Description |
+|---|---|
+| Multi-format ingestion | Supports text, Markdown, HTML, and PDF sources |
+| Flexible chunking | Includes fixed, recursive, and semantic chunking strategies |
+| Dense retrieval | Finds semantically related passages |
+| BM25 retrieval | Preserves exact-term and keyword relevance |
+| Rank fusion | Combines independent retrievers using Reciprocal Rank Fusion |
+| Reranking | Reorders candidates using final relevance signals |
+| Duplicate control | Removes repeated or near-identical retrieved content |
+| Grounded generation | Restricts answer generation to retrieved evidence |
+| Inline citations | Associates claims with source passages |
+| Citation validation | Checks whether cited passages support the generated statements |
+| Confidence scoring | Combines retrieval, reranking, and citation support |
+| Safe refusal | Avoids answering when evidence is weak or contradictory |
 
-API documentation: `http://localhost:8606/docs`
+## Retrieval Pipeline
 
-## Docker
+| Stage | Purpose |
+|---|---|
+| Parsing | Converts source files into clean text |
+| Chunking | Produces retrievable semantic units |
+| Dense indexing | Captures conceptual similarity |
+| BM25 indexing | Captures lexical and exact-token relevance |
+| Fusion | Combines independent rankings |
+| Reranking | Selects the strongest final evidence |
+| Generation | Produces an answer constrained by the evidence |
+| Validation | Verifies citation support and confidence |
 
-```powershell
-Copy-Item .env.example .env
-docker compose up --build
-```
+## Engineering Highlights
 
-## Repository layout
+- Pluggable chunking strategies
+- Hybrid lexical and semantic retrieval
+- Reciprocal Rank Fusion
+- Relevance reranking
+- Duplicate and overlap filtering
+- Source metadata preservation
+- Citation-level support checks
+- Low-confidence refusal
+- Retrieval evaluation utilities
+- FastAPI query service
+- Streamlit exploration interface
+- Containerised local deployment
 
-```text
-src/        application and domain logic
-tests/      automated tests
-data/       safe sample inputs and seed data
-dashboard/  Streamlit review and analytics UI
-scripts/    seed, evaluation, and demo commands
-docs/       architecture notes
-```
+## Technology Stack
 
-## Configuration and safety
+| Layer | Technology |
+|---|---|
+| API | FastAPI |
+| Retrieval | Dense embeddings and BM25 |
+| Fusion | Reciprocal Rank Fusion |
+| Validation | Pydantic |
+| Document support | Text, Markdown, HTML, and PDF |
+| Storage | Local indexes and structured metadata |
+| Dashboard | Streamlit |
+| Deployment | Docker |
+| Testing | Pytest |
 
-- The default mode is offline and uses deterministic demo adapters.
-- Cloud providers are optional and require keys placed only in `.env` or repository secrets.
-- Sample data is synthetic. Do not upload private production logs or documents.
-- Run `pytest -q` before every push.
+## Design Principles
 
-### Useful commands
+1. Semantic retrieval and keyword retrieval solve different relevance problems.
+2. Generated claims should remain traceable to source evidence.
+3. Retrieval confidence should influence whether the system answers.
+4. Metadata and citation integrity must survive every pipeline stage.
+5. Unsupported responses are less useful than transparent refusals.
 
-```powershell
-hybrid-rag seed
-hybrid-rag ask "How long do refunds take?"
-streamlit run dashboard/app.py
-```
+## Security
+
+- Internal documents may contain confidential information.
+- Document access controls should be applied before retrieval.
+- Provider keys are stored outside version control.
+- Sensitive documents should remain on approved infrastructure.
+- Retrieved content should not bypass existing document permissions.
 
 ## License
 
-[MIT](LICENSE)
+This project is licensed under the [MIT License](LICENSE).
+
+<div align="center">
+
+**Hybrid RAG — precise retrieval, verifiable citations, and confidence-aware answers.**
+
+</div>
